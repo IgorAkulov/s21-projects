@@ -24,8 +24,7 @@ if [ "$#" -ge 2 ]; then
   binary=$2
 else
   binary="$script_dir/$target"
-  "${CC:-gcc}" -Wall -Wextra -Werror -std=c11 \
-    "$script_dir/$target.c" -o "$binary" || exit 2
+  make -C "$script_dir" CC="${CC:-gcc}" "$target" || exit 2
 fi
 binary_dir=$(CDPATH= cd -- "$(dirname -- "$binary")" && pwd) || exit 2
 binary="$binary_dir/$(basename -- "$binary")"

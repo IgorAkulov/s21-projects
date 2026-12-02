@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 
-SUT_ARG=${1:-./s21_cat}
+SUT_ARG=${1:-./s21_cat_GNU}
 MODE=${2:-full}
+REFERENCE=${3:-auto}
 MAX_FAIL=${MAX_FAIL:-25}
 KEEP=${KEEP:-0}
 
@@ -16,18 +17,36 @@ fi
 
 SUT=$(cd "$(dirname "$SUT_ARG")" && pwd)/$(basename "$SUT_ARG")
 
-REF_CAT=cat
-if command -v gnucat > /dev/null 2>&1; then
-  REF_CAT=gnucat
-fi
-
-if "$REF_CAT" --version 2> /dev/null | head -n 1 | grep -q 'GNU coreutils'; then
-  REF=gnu
-elif "$REF_CAT" --help 2>&1 | head -n 1 | grep -qi busybox; then
-  REF=busybox
-else
-  REF=other
-fi
+case "$REFERENCE" in
+  auto|gnu)
+    REF_CAT=(cat)
+    if command -v gnucat > /dev/null 2>&1; then
+      REF_CAT=(gnucat)
+    fi
+    if "${REF_CAT[@]}" --version 2> /dev/null | head -n 1 | grep -q 'GNU coreutils'; then
+      REF=gnu
+    elif [ "$REFERENCE" = gnu ]; then
+      echo "для проверки нужен GNU cat в PATH" >&2
+      exit 2
+    elif "${REF_CAT[@]}" --help 2>&1 | head -n 1 | grep -qi busybox; then
+      REF=busybox
+    else
+      REF=other
+    fi
+    ;;
+  busybox)
+    if ! command -v busybox > /dev/null 2>&1; then
+      echo "для проверки нужен busybox в PATH" >&2
+      exit 2
+    fi
+    REF_CAT=(busybox cat)
+    REF=busybox
+    ;;
+  *)
+    echo "использование: $0 [программа] [full|quick] [gnu|busybox|auto]" >&2
+    exit 2
+    ;;
+esac
 
 TMP=$(mktemp -d) || exit 2
 if [ "$KEEP" = 1 ]; then
@@ -192,7 +211,7 @@ check() {
   "$SUT" "${FLAGS[@]}" "${FILES[@]}" < /dev/null \
     > out/sut 2> /dev/null
   rc_sut=$?
-  "$REF_CAT" "${FLAGS[@]}" "${FILES[@]}" < /dev/null \
+  "${REF_CAT[@]}" "${FLAGS[@]}" "${FILES[@]}" < /dev/null \
     > out/ref 2> /dev/null
   rc_ref=$?
   if [ "$rc_sut" -eq "$rc_ref" ] && cmp -s out/sut out/ref; then
